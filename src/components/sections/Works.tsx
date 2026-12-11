@@ -26,6 +26,7 @@ export function Works() {
       key={project.id}
       project={project}
       isOpen={openId === project.id}
+      onReveal={expanded ? board.ensureVisible : undefined}
       onOpen={() => setOpenId(project.id)}
       onClose={() => setOpenId(null)}
     />

@@ -5,6 +5,9 @@ type Pan = { x: number; y: number };
 const DRAG_THRESHOLD_PX = 6;
 export const BOARD_MOTION_MS = 700;
 const SETTLE_MS = BOARD_MOTION_MS;
+/** 枠外のカードを開く前に、板を寄せる時間 */
+const REVEAL_MS = 550;
+const REVEAL_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /**
  * 展開した作品の板を、枠の中でドラッグ、または横スクロールする。
@@ -27,6 +30,7 @@ export function useWorksBoard(enabled: boolean, locked = false) {
   const suppressClick = useRef(false);
   const userMoved = useRef(false);
   const settling = useRef(false);
+  const revealPromise = useRef<Promise<void> | null>(null);
   const enabledRef = useRef(enabled);
   const lockedRef = useRef(locked);
   enabledRef.current = enabled;
@@ -51,6 +55,48 @@ export function useWorksBoard(enabled: boolean, locked = false) {
     const board = boardRef.current;
     if (board) board.style.transform = `translate(${next.x}px, ${next.y}px)`;
   }, []);
+
+  /** カードが枠から食み出していれば、板をゆっくり寄せてから resolve する */
+  const ensureVisible = useCallback(
+    (target: HTMLElement) => {
+      if (!enabledRef.current || lockedRef.current || settling.current) {
+        return Promise.resolve();
+      }
+      if (revealPromise.current) return revealPromise.current;
+
+      const stage = stageRef.current;
+      const board = boardRef.current;
+      if (!stage || !board || !board.contains(target)) return Promise.resolve();
+
+      const stageRect = stage.getBoundingClientRect();
+      const cardRect = target.getBoundingClientRect();
+      let { x, y } = panRef.current;
+      if (cardRect.left < stageRect.left) x += stageRect.left - cardRect.left;
+      else if (cardRect.right > stageRect.right) x -= cardRect.right - stageRect.right;
+      if (cardRect.top < stageRect.top) y += stageRect.top - cardRect.top;
+      else if (cardRect.bottom > stageRect.bottom) y -= cardRect.bottom - stageRect.bottom;
+
+      const next = clamp(x, y);
+      if (next.x === panRef.current.x && next.y === panRef.current.y) {
+        return Promise.resolve();
+      }
+
+      userMoved.current = true;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const ms = reduced ? 0 : REVEAL_MS;
+      revealPromise.current = new Promise((resolve) => {
+        if (ms > 0) board.style.transition = `transform ${ms}ms ${REVEAL_EASE}`;
+        applyPan(next);
+        window.setTimeout(() => {
+          board.style.transition = "";
+          revealPromise.current = null;
+          resolve();
+        }, ms);
+      });
+      return revealPromise.current;
+    },
+    [applyPan, clamp],
+  );
 
   const reset = useCallback(() => {
     dragRef.current = null;
@@ -197,20 +243,7 @@ export function useWorksBoard(enabled: boolean, locked = false) {
   };
 
   const onFocusCapture = (event: FocusEvent) => {
-    if (!enabled || locked || settling.current) return;
-    const stage = stageRef.current;
-    const board = boardRef.current;
-    const target = event.target as HTMLElement;
-    if (!stage || !board || !board.contains(target)) return;
-    const stageRect = stage.getBoundingClientRect();
-    const cardRect = target.getBoundingClientRect();
-    let { x, y } = panRef.current;
-    if (cardRect.left < stageRect.left) x += stageRect.left - cardRect.left;
-    else if (cardRect.right > stageRect.right) x -= cardRect.right - stageRect.right;
-    if (cardRect.top < stageRect.top) y += stageRect.top - cardRect.top;
-    else if (cardRect.bottom > stageRect.bottom) y -= cardRect.bottom - stageRect.bottom;
-    if (x === panRef.current.x && y === panRef.current.y) return;
-    applyPan(clamp(x, y));
+    void ensureVisible(event.target as HTMLElement);
   };
 
   return {
@@ -220,6 +253,7 @@ export function useWorksBoard(enabled: boolean, locked = false) {
     stageWidth,
     reset,
     settle,
+    ensureVisible,
     handlers: {
       onPointerDown,
       onPointerMove,
