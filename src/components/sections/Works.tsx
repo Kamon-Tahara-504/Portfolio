@@ -19,7 +19,7 @@ export function Works() {
   const [closing, setClosing] = useState(false);
   // 展開前のカード幅と高さを固定する。列を足してもカードは縮めない
   const [frame, setFrame] = useState<{ height: number; card: number; bleed: number } | null>(null);
-  const board = useWorksBoard(expanded);
+  const board = useWorksBoard(expanded, opening || closing);
 
   const renderCard = (project: Project) => (
     <WorkItem
