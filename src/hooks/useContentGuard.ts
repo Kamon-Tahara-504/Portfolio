@@ -4,21 +4,30 @@ function isMediaTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("img, svg") !== null;
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("input, textarea") !== null;
+}
+
 /**
- * 画像と SVG の右クリック保存・ドラッグ保存だけを止める。
- * CSS の user-drag だけでは「画像を保存」が残る。余白のメニューは残す。
+ * 二本指クリック／右クリックのメニューを止める（検証への近道を減らす）。
+ * ショートカットやメニューバーからの検証は防げない。
+ * 画像・SVG のドラッグ保存も止める。入力欄の右クリックは残す。
  */
 export function useContentGuard() {
   useEffect(() => {
-    const blockMediaAction = (event: Event) => {
+    const blockContextMenu = (event: Event) => {
+      if (isEditableTarget(event.target)) return;
+      event.preventDefault();
+    };
+    const blockMediaDrag = (event: Event) => {
       if (isMediaTarget(event.target)) event.preventDefault();
     };
 
-    document.addEventListener("contextmenu", blockMediaAction);
-    document.addEventListener("dragstart", blockMediaAction);
+    document.addEventListener("contextmenu", blockContextMenu);
+    document.addEventListener("dragstart", blockMediaDrag);
     return () => {
-      document.removeEventListener("contextmenu", blockMediaAction);
-      document.removeEventListener("dragstart", blockMediaAction);
+      document.removeEventListener("contextmenu", blockContextMenu);
+      document.removeEventListener("dragstart", blockMediaDrag);
     };
   }, []);
 }
