@@ -20,9 +20,11 @@ type Props = {
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
+  /** 枠外のカードを開く前に板を寄せる。展開ボード上だけで渡す */
+  onReveal?: (card: HTMLElement) => Promise<void>;
 };
 
-export function WorkItem({ project, isOpen, onOpen, onClose }: Props) {
+export function WorkItem({ project, isOpen, onOpen, onClose, onReveal }: Props) {
   // 拡大表示の起点として描画中に参照するため、ref ではなく state で持つ
   const [card, setCard] = useState<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
@@ -54,7 +56,10 @@ export function WorkItem({ project, isOpen, onOpen, onClose }: Props) {
         type="button"
         className={`${styles.item} ${isOpen ? styles.hidden : ""}`}
         aria-expanded={isOpen}
-        onClick={onOpen}
+        onClick={async (event) => {
+          if (onReveal) await onReveal(event.currentTarget);
+          onOpen();
+        }}
       >
         <div className={styles.frame} data-flip-id={flipId(project, "image")}>
           <img
