@@ -10,8 +10,9 @@ const SETTLE_MS = BOARD_MOTION_MS;
  * 展開した作品の板を、枠の中でドラッグ、または横スクロールする。
  * 指の移動と同じだけ動かし、枠より外には出さない。
  * 少し動かしたあとのクリックは、カードを開く操作として扱わない。
+ * locked 中（開閉アニメ）は pan を受け付けない。settle 中の横入力で transform が残るのを防ぐ。
  */
-export function useWorksBoard(enabled: boolean) {
+export function useWorksBoard(enabled: boolean, locked = false) {
   const stageRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const panRef = useRef<Pan>({ x: 0, y: 0 });
@@ -27,7 +28,9 @@ export function useWorksBoard(enabled: boolean) {
   const userMoved = useRef(false);
   const settling = useRef(false);
   const enabledRef = useRef(enabled);
+  const lockedRef = useRef(locked);
   enabledRef.current = enabled;
+  lockedRef.current = locked;
   const [dragging, setDragging] = useState(false);
   const [stageWidth, setStageWidth] = useState(0);
 
@@ -77,6 +80,8 @@ export function useWorksBoard(enabled: boolean) {
       }
       window.setTimeout(() => {
         if (board) board.style.transition = "";
+        // 途中のホイールで目標が変わっても、閉じる直前は必ず原点に戻す
+        applyPan({ x: 0, y: 0 });
         settling.current = false;
         userMoved.current = false;
         resolve();
@@ -117,6 +122,7 @@ export function useWorksBoard(enabled: boolean) {
     const stage = stageRef.current;
     if (!stage || !enabled) return;
     const onWheel = (event: WheelEvent) => {
+      if (lockedRef.current || settling.current) return;
       const absX = Math.abs(event.deltaX);
       const absY = Math.abs(event.deltaY);
       const horizontal = event.shiftKey || absX > absY;
@@ -132,7 +138,7 @@ export function useWorksBoard(enabled: boolean) {
   }, [enabled, applyPan, clamp]);
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!enabled || event.button !== 0) return;
+    if (!enabled || locked || settling.current || event.button !== 0) return;
     if ((event.target as HTMLElement).closest("[data-board-toggle]")) return;
     dragRef.current = {
       id: event.pointerId,
@@ -191,7 +197,7 @@ export function useWorksBoard(enabled: boolean) {
   };
 
   const onFocusCapture = (event: FocusEvent) => {
-    if (!enabled) return;
+    if (!enabled || locked || settling.current) return;
     const stage = stageRef.current;
     const board = boardRef.current;
     const target = event.target as HTMLElement;
